@@ -1,0 +1,63 @@
+Problem Statement: Multi-Asset Portfolio & Ledger Engine
+
+1. Executive Summary
+   The goal is to build a high-performance, type-safe backend for a financial application that allows users to manage multiple "Wallets" (e.g., Savings, Trading, Business). Each wallet can hold various "Assets" (e.g., USD, BTC, ETH). The system must guarantee that a user's total balance is always accurate, preventing duplicate records through strict database constraints and ensuring all fund movements are atomic.
+
+2. Technical Requirements & Database Schema
+   Data Models (Tables)
+   User: System account holder.
+
+Wallet: A logical container owned by a user (One-to-Many).
+
+Asset: A global registry of tradable symbols (BTC, USD, etc.).
+
+Balance: The bridge table. It stores the amount. It must have a Composite Unique Constraint on (userId, walletId, assetId).
+
+Transaction: An immutable ledger of every "Credit" or "Debit" to a balance.
+
+// Constraints
+Precision: All balances must use the Decimal type (32, 16) to prevent floating-point errors.
+
+Integrity: No wallet can have two separate rows for the same asset. If a user adds more of an existing asset, the system must update the row, not create a new one.
+
+3. System Architecture
+   A. Route Definitions (REST API)
+   Method, Endpoint, Description
+   POST, /wallets, Create a new named wallet for the user.
+   GET, /dashboard, Returns a consolidated view of all balances across all wallets.
+   POST, /transfer, Moves an asset from walletA to walletB (Internal).
+   POST, /deposit, Increases an asset balance in a specific wallet (External).
+   GET, /transactions, Fetches the history of fund movements.
+
+B. Service Layer Logic
+The "Service" layer must handle the business rules. For a Transfer, the service must:
+
+Start a Database Transaction.
+
+Check if fromWallet belongs to the user and has sufficient funds.
+
+Deduct from fromWallet balance.
+
+Upsert (Update or Create) the toWallet balance.
+
+Create a Transaction log record.
+
+Commit the transaction only if all steps succeed.
+
+4. Key Challenges to Solve
+   The "Race Condition": Two simultaneous transfers could theoretically lead to a "double spend." We solve this using Prisma's $transaction API and row-level locking.
+
+Global Aggregation: The Dashboard must calculate the "Total Value" by summing balances.
+
+Example: User has 0.5 BTC in 'Wallet A' and 1.0 BTC in 'Wallet B'. The API must return a sum of 1.5 BTC.
+
+Scalability: As the transaction table grows into millions of rows, how do we keep the dashboard fast? (Hint: Indexing on userId).
+
+5. Summary of Success
+   A successful implementation will provide a type-safe API where it is physically impossible to create "ghost money" or duplicate balance rows. The use of TypeScript + Prisma + PostgreSQL provides a "Triple-Lock" security layer:
+
+TypeScript: Catch logic errors at compile time.
+
+Prisma: Ensure type-safety between code and database.
+
+PostgreSQL Unique Constraints: Final guardrail against duplicate data.
